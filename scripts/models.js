@@ -25,10 +25,11 @@ export function defineModels() {
 	const number = (options = {}) => new fields.NumberField({ required: true, nullable: false, initial: 0, ...options });
 	const count = () => number({ integer: true, min: 0 });
 
-	// A city's counters: a value moved by the GM and a maximum features raise.
+	// A city's counters: a value moved by the GM and a maximum features raise. They may go below zero while effects apply,
+	// so a city's own −1 (a trade ban) that comes before its features' +21 is not lost; the sheets keep them 0..max.
 	const counters = () => new fields.SchemaField(Object.fromEntries(COUNTERS.map(key => [key, new fields.SchemaField({
-		value: count(),
-		max: count()
+		value: number({ integer: true }),
+		max: number({ integer: true })
 	})])));
 	// What a region's or country's effects add to the counters of every city inside; may be negative.
 	const bonuses = () => new fields.SchemaField(Object.fromEntries(COUNTERS.map(key => [key, new fields.SchemaField({
