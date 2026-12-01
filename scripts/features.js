@@ -1,6 +1,7 @@
 import { MODULE_ID } from "./constants.js";
-import { textToHtml } from "./logic.js";
+import { influenceModifiers, isResourceChange, readResources, textToHtml } from "./logic.js";
 import { featureResources, resourceText } from "./resources.js";
+import { daysLeft } from "./time.js";
 
 const { DialogV2 } = foundry.applications.api;
 const SOURCE_FLAG = `flags.${MODULE_ID}.source`;
@@ -13,8 +14,39 @@ function enrich(actor, html) {
 	return foundry.applications.ux.TextEditor.implementation.enrichHTML(html ?? "", { relativeTo: actor, secrets: actor.isOwner });
 }
 
+const signed = amount => (amount > 0 ? `+${amount}` : `${amount}`);
+
+/**
+ * What an effect changes, in words: "Задоволення −2, Стабільність −1; Дім Де Кастано +3". Resources read as the
+ * features show them, a maximum moved apart from its value is named so, influence names the organization; a change the
+ * economy does not know stays as its key.
+ */
 function changesText(effect) {
-	return (effect.system?.changes ?? effect.changes ?? []).map(change => `${change.key} ${change.type ?? change.mode ?? ""} ${change.value}`.replace(/\s+/g, " ").trim()).join("; ");
+	const changes = effect.system?.changes ?? effect.changes ?? [];
+	const label = key => game.i18n.localize(`MIST_ECO.Resources.${key}`);
+	const parts = [resourceText(readResources(changes))];
+	// A maximum raised or lowered without the value, as a plantation raising the Supplies maximum.
+	const sums = {};
+	for (const change of changes) {
+		const match = change.key.match(/^system\.(?:counters|bonuses)\.(\w+)\.(value|max)$/);
+		if (match && (change.type ?? "add") === "add") {
+			sums[match[1]] ??= { value: 0, max: 0 };
+			sums[match[1]][match[2]] += Number(change.value) || 0;
+		}
+	}
+	parts.push(Object.entries(sums).filter(([, sum]) => sum.max !== sum.value)
+		.map(([key, sum]) => game.i18n.format("MIST_ECO.Effects.MaxText", { name: label(key), amount: signed(sum.max - sum.value) })).join(", "));
+	// Influence on organizations in the city, from the effect's flag or its changes.
+	const influence = influenceModifiers([{ influence: effect.getFlag?.(MODULE_ID, "influence") ?? effect.flags?.[MODULE_ID]?.influence, changes }]);
+	parts.push([...influence].filter(([, amount]) => amount)
+		.map(([uuid, amount]) => `${fromUuidSync(uuid, { strict: false })?.name ?? "?"} ${signed(amount)}`).join(", "));
+	const own = changes.filter(change => change.key === "system.influence").reduce((sum, change) => sum + (Number(change.value) || 0), 0);
+	if (own) {
+		parts.push(game.i18n.format("MIST_ECO.Effects.OwnInfluenceText", { amount: signed(own) }));
+	}
+	const known = change => isResourceChange(change) || /^system\.influence(\.\w+)?$/.test(change.key);
+	parts.push(changes.filter(change => !known(change)).map(change => `${change.key} ${change.type ?? change.mode ?? ""} ${change.value}`.replace(/\s+/g, " ").trim()).join("; "));
+	return parts.filter(Boolean).join("; ");
 }
 
 /** What a features tab shows of an actor's feature items. */
@@ -32,7 +64,11 @@ export async function featureViews(actor) {
 
 /** The actor's own effects, with what they change. */
 export function effectViews(actor) {
-	return actor.effects.map(effect => ({ id: effect.id, name: effect.name, img: effect.img, disabled: effect.disabled, changes: changesText(effect) }));
+	return actor.effects.map(effect => {
+		const left = daysLeft(effect, actor);
+		const lasts = left === null ? "" : game.i18n.format("MIST_ECO.Effects.DaysLeft", { days: left });
+		return { id: effect.id, name: effect.name, img: effect.img, disabled: effect.disabled, changes: [lasts, changesText(effect)].filter(Boolean).join(" · ") };
+	});
 }
 
 /** The effects the actor's features bring, with the feature each comes from. */

@@ -8,6 +8,7 @@
 		{{#if built.length}}<p><strong>{{localize "MIST_ECO.Report.Built"}}</strong> {{#each built}}{{this}}{{#unless @last}}, {{/unless}}{{/each}}</p>{{/if}}
 		{{#if unlocked.length}}<p><strong>{{localize "MIST_ECO.Report.Unlocked"}}</strong> {{#each unlocked}}{{this}}{{#unless @last}}, {{/unless}}{{/each}}</p>{{/if}}
 		{{#if features.length}}<p><strong>{{localize "MIST_ECO.Report.Features"}}</strong> {{#each features}}{{this}}{{#unless @last}}, {{/unless}}{{/each}}</p>{{/if}}
+		{{#if ended.length}}<p><strong>{{localize "MIST_ECO.Report.Ended"}}</strong> {{#each ended}}{{this}}{{#unless @last}}, {{/unless}}{{/each}}</p>{{/if}}
 	</section>
 	{{/each}}
 </div>

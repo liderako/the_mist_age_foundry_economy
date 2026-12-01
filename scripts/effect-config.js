@@ -1,5 +1,6 @@
 import { CITY_TYPE, COUNTERS, COUNTRY_TYPE, MODULE_ID, NEEDS, ORGANIZATION_TYPE, REGION_TYPE } from "./constants.js";
 import { getOrganizations } from "./influence.js";
+import { actorDay, daysLeft } from "./time.js";
 
 // The effect editor of Daggerheart suggests the keys an effect can change, as it does for characters and adversaries.
 // The economy adds its own: a city's counters and needs, the influence of each organization in it, the bonuses a region
@@ -173,6 +174,43 @@ function renderInfluence(app, element) {
 	details.append(fieldset);
 }
 
+/** Adds to the details tab how many economy days the effect lasts; when they are over, the next day removes it. */
+function renderDuration(app, element) {
+	const effect = app.document;
+	const actor = effectActor(effect);
+	if (!actor || !ECONOMY_TYPES.includes(actor.type) || effect.parent !== actor) {
+		return;
+	}
+	const details = element.querySelector('section.tab[data-tab="details"]');
+	if (!details || details.querySelector(".mist-eco-duration")) {
+		return;
+	}
+	const group = document.createElement("div");
+	group.className = "form-group mist-eco-duration";
+	const label = document.createElement("label");
+	label.textContent = localize("Effects.Duration");
+	const input = document.createElement("input");
+	input.type = "number";
+	input.min = "0";
+	input.step = "1";
+	input.value = daysLeft(effect, actor) ?? 0;
+	input.disabled = !app.isEditable;
+	// No name: the effect's form leaves it out; it saves on its own.
+	input.addEventListener("change", event => {
+		event.stopPropagation();
+		const days = Math.max(0, Math.round(Number(input.value) || 0));
+		effect.setFlag(MODULE_ID, "until", days ? actorDay(actor) + days : null);
+	});
+	const fields = document.createElement("div");
+	fields.className = "form-fields";
+	fields.append(input);
+	const hint = document.createElement("p");
+	hint.className = "hint";
+	hint.textContent = localize("Effects.DurationHint");
+	group.append(label, fields, hint);
+	details.prepend(group);
+}
+
 /** Called during init. */
 export function registerEffectConfig() {
 	Hooks.once("i18nInit", () => {
@@ -192,5 +230,6 @@ export function registerEffectConfig() {
 	Hooks.on("renderActiveEffectConfig", (app, element) => {
 		fitChoices(app);
 		renderInfluence(app, element);
+		renderDuration(app, element);
 	});
 }
